@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>INRM Stablecoin Payment Prototype</title>
+
+  <!-- Tailwind CSS & Fonts -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Updated Stellar SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@stellar/stellar-sdk@14.3.0/dist/stellar-sdk.min.js"></script>
+
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+    .card { box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+    .btn-primary:hover { background-color: #4f46e5; }
+  </style>
+</head>
+
+<body>
+  <div class="min-h-screen flex items-start justify-center p-6">
+    <div class="w-full max-w-md mt-10 space-y-6">
+
+      <!-- Header -->
+      <header class="text-center mb-6">
+        <h1 class="text-3xl font-bold text-gray-800">🌾 INRM Stablecoin</h1>
+        <p class="text-indigo-600 mt-1">Instant, Transparent MSP Payments (Stellar Testnet)</p>
+      </header>
+
+      <!-- Balances -->
+      <div class="card bg-white p-6 rounded-xl border border-gray-200">
+        <h2 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">Account Status</h2>
+        <p class="text-sm text-gray-600 mb-2">Network: <span class="text-green-600 font-bold">Testnet</span></p>
+        <div class="space-y-3">
+          <div class="flex justify-between bg-gray-50 p-3 rounded-lg">
+            <span>Processor INRM Balance:</span>
+            <span id="processorBalance" class="font-bold text-indigo-700">--</span>
+          </div>
+          <div class="flex justify-between bg-gray-50 p-3 rounded-lg">
+            <span>Farmer INRM Balance:</span>
+            <span id="farmerBalance" class="font-bold text-green-700">--</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Payment -->
+      <div class="card bg-white p-6 rounded-xl border border-gray-200">
+        <h2 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">Make MSP Payment</h2>
+        <p class="text-sm text-gray-600 mb-3">Simulate 100 INRM payment from Processor → Farmer.</p>
+        <input id="paymentAmount" type="number" value="100" readonly class="w-full mb-3 p-3 border border-gray-300 rounded-lg bg-gray-50">
+        <button id="sendButton" onclick="sendPayment()" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 rounded-lg shadow">
+          Pay Farmer Instantly
+        </button>
+        <div id="messageBox" class="mt-3 text-center hidden"></div>
+      </div>
+
+      <!-- Traceability -->
+      <div class="card bg-white p-6 rounded-xl border border-gray-200">
+        <h2 class="text-xl font-semibold text-gray-700 border-b pb-2 mb-4">Transaction Traceability</h2>
+        <div id="traceabilityOutput" class="text-xs text-gray-700 bg-gray-50 p-3 rounded-lg min-h-[60px]">
+          Waiting for first payment...
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const Stellar = window.StellarSdk;
+    const server = new Stellar.Horizon.Server("https://horizon-testnet.stellar.org");
+    const networkPassphrase = Stellar.Networks.TESTNET;
+
+    // === Replace with your actual values ===
+    const ISSUER_SEED = "SAL2OLHJGP2MNQ6YP5N2FUFYZTVP7AHLWONAAYKIUHISXMARJSOXO5PS";
+    const PROCESSOR_SEED = "SB7T5YUHM6WIQCFW2UIPTDFH7BWPVEUU33BO2LONBEAEHRMXIXERF6EE";
+    const FARMER_PUBLIC_KEY = "GBMT6LGZOW2Q2VKSQC7HPCNPQN7WJVS5DLM435I6GAYFJUE46PJMCTOI";
+
+    const ISSUER_PUBLIC_KEY = Stellar.Keypair.fromSecret(ISSUER_SEED).publicKey();
+    const PROCESSOR_KEYPAIR = Stellar.Keypair.fromSecret(PROCESSOR_SEED);
+    const INRM = new Stellar.Asset("INRM", ISSUER_PUBLIC_KEY);
+
+    // --- Helper Functions ---
+    async function getBalance(pubKey) {
+      try {
+        const acct = await server.loadAccount(pubKey);
+        const inrm = acct.balances.find(b => b.asset_code === "INRM" && b.asset_issuer === ISSUER_PUBLIC_KEY);
+        return inrm ? parseFloat(inrm.balance).toFixed(2) : "0.00";
+      } catch (err) {
+        console.warn("Balance error:", err);
+        return "--";
+      }
+    }
+
+    async function refreshBalances() {
+      document.getElementById("processorBalance").textContent = "Loading...";
+      document.getElementById("farmerBalance").textContent = "Loading...";
+
+      const processorBal = await getBalance(PROCESSOR_KEYPAIR.publicKey());
+      const farmerBal = await getBalance(FARMER_PUBLIC_KEY);
+
+      document.getElementById("processorBalance").textContent = `₹ ${processorBal}`;
+      document.getElementById("farmerBalance").textContent = `₹ ${farmerBal}`;
+    }
+
+    async function sendPayment() {
+      const amount = document.getElementById("paymentAmount").value;
+      const msgBox = document.getElementById("messageBox");
+      msgBox.classList.remove("hidden");
+      msgBox.textContent = "⏳ Processing payment...";
+
+      try {
+        const sourceAcc = await server.loadAccount(PROCESSOR_KEYPAIR.publicKey());
+        const tx = new Stellar.TransactionBuilder(sourceAcc, {
+          fee: Stellar.BASE_FEE,
+          networkPassphrase
+        })
+          .addOperation(Stellar.Operation.payment({
+            destination: FARMER_PUBLIC_KEY,
+            asset: INRM,
+            amount
+          }))
+          .setTimeout(30)
+          .build();
+
+        tx.sign(PROCESSOR_KEYPAIR);
+        const res = await server.submitTransaction(tx);
+
+        msgBox.textContent = `✅ Payment of ${amount} INRM successful!`;
+        refreshBalances();
+
+        document.getElementById("traceabilityOutput").innerHTML = `
+          <b>Transaction Hash:</b> 
+          <a href="https://testnet.stellarchain.io/tx/${res.hash}" target="_blank" class="text-indigo-600 underline">${res.hash}</a><br>
+          <b>Processor:</b> ${PROCESSOR_KEYPAIR.publicKey().slice(0, 10)}...<br>
+          <b>Farmer:</b> ${FARMER_PUBLIC_KEY.slice(0, 10)}...<br>
+          <b>Amount:</b> ${amount} INRM
+        `;
+      } catch (err) {
+        console.error("Payment failed:", err);
+        msgBox.textContent = "❌ Payment failed. Check trustlines or balance.";
+      }
+    }
+
+    // --- Initialize ---
+    refreshBalances();
+    setInterval(refreshBalances, 8000);
+  </script>
+</body>
+</html>

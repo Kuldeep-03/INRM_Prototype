@@ -1,0 +1,25 @@
+{
+  "name": "inrm-stellar-prototype",
+  "version": "2.0.0",
+  "description": "INRM Stablecoin Payment Prototype on Stellar Testnet (Node v24+, ESM Ready)",
+  "type": "module",
+  "main": "create_and_fund_accounts.js",
+  "scripts": {
+    "setup": "node create_and_fund_accounts.js",
+    "issue": "node issue_trustline_and_fund_inrm.js"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "^14.3.0",
+    "node-fetch": "^3.3.2"
+  },
+  "keywords": [
+    "stellar",
+    "stablecoin",
+    "prototype",
+    "blockchain",
+    "testnet",
+    "inrm"
+  ],
+  "author": "INRM Prototype",
+  "license": "MIT"
+}
